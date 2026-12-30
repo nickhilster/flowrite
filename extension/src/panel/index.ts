@@ -76,13 +76,19 @@ function render() {
       if (flow.fullReadOnly) {
         app.append(button('Open Full Read',()=>{mode='full';render();}));
       } else {
-        const list=el('ol'); list.className='anchors';
-        for (const a of flow.anchors) {
-          const item=el('li'); item.append(el('p',a.text),
-            button('Go to source',()=>void navigate(a.block)),
-            button('Full passage',()=>fullAt(a.block)));
-          list.append(item);
-        }
+        const list=el('div'); list.className='anchors';
+        capture.blocks.forEach((block,i)=>{
+          if (block.kind==='heading') {
+            const heading=el('h2',capture.text.slice(block.start,block.end));
+            list.append(heading);
+          }
+          for (const a of flow.anchors.filter(a=>a.block===i)) {
+            const item=el('div'); item.className='anchor';
+            item.append(el('p',a.text),button('Go to source',()=>void navigate(a.block)),
+              button('Full passage',()=>fullAt(a.block)));
+            list.append(item);
+          }
+        });
         app.append(list);
       }
     } else {
