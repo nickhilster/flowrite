@@ -1,6 +1,7 @@
 import { worker, MAX_CAPTURE, type Session, type Reply } from '../shared/protocol';
 import { promptFor, type AiProvider } from '../ai/contracts';
 import { chromeModel, runChrome } from '../ai/chrome';
+import { abortable, watchProgress } from '../ai/task';
 import { requestModelPermission, runWebGpu, webGpuCapability, removeWebGpuCache } from '../ai/webgpu';
 const app=document.querySelector<HTMLDivElement>('#app')!;
 const status=document.querySelector<HTMLParagraphElement>('#status')!;
@@ -14,8 +15,9 @@ function cancelAi() {
 }
 function aiMessage(text:string) {
   aiStatus=text;
-  const target=document.getElementById('ai-status');
+  const target=document.getElementById('ai-phase');
   if (target) target.textContent=text;
+  else render();
 }
 async function analyze(provider:AiProvider) {
   if (!session || tabId===undefined || aiBusy) return;
@@ -28,12 +30,25 @@ async function analyze(provider:AiProvider) {
   // Request optional host access directly from the click gesture.
   const permission=provider==='webgpu'?requestModelPermission():Promise.resolve(true);
   const controller=new AbortController();
-  aiController=controller; aiBusy=true; aiStatus='Preparing local AI…'; render();
+  aiController=controller; aiBusy=true;
+  aiStatus=provider==='webgpu'?'Waiting for model download permission…':'Starting Chrome AI. The initial model download can take several minutes…';
+  render();
+  const watch=watchProgress(controller,(elapsed,idle)=>{
+    if (aiController!==controller) return;
+    const clock=document.getElementById('ai-elapsed');
+    if (clock) clock.textContent=Math.floor(elapsed/1000)+'s elapsed'+
+      (idle>=15000?' · No new progress reported for '+Math.floor(idle/1000)+'s. The model may still be loading.':'');
+  });
+  const report=(message:string)=>{
+    if (aiController!==controller || controller.signal.aborted) return;
+    watch.touch(); aiMessage(message);
+  };
   try {
-    if (!await permission) throw new Error('Model download permission was declined.');
-    const result=provider==='chrome-ai'
-      ? await runChrome(prompt,controller.signal,aiMessage)
-      : await runWebGpu(prompt,controller.signal,aiMessage);
+    if (!await abortable(permission,controller.signal)) throw new Error('Model download permission was declined.');
+    const work=provider==='chrome-ai'
+      ? runChrome(prompt,controller.signal,report)
+      : runWebGpu(prompt,controller.signal,report);
+    const result=await abortable(work,controller.signal);
     if (controller.signal.aborted || aiController!==controller) return;
     const reply=await worker<Session>({type:'apply-ai',tabId:currentTab,id:captured.id,provider,result});
     if (!reply.ok) throw new Error(reply.error);
@@ -41,8 +56,10 @@ async function analyze(provider:AiProvider) {
     session=reply.value; mode=session.flow.fullReadOnly?'full':'flow';
     aiStatus=session.flow.fullReadOnly?'Full Read retained for safety.':'Local AI path ready.';
   } catch (e) {
-    if (!controller.signal.aborted) aiStatus='Local AI unavailable or failed. Existing reading path retained. '+(e instanceof Error?e.message:'');
+    if (controller.signal.reason?.name==='TimeoutError') aiStatus=controller.signal.reason.message;
+    else if (!controller.signal.aborted) aiStatus='Local AI unavailable or failed. Existing reading path retained. '+(e instanceof Error?e.message:String(e));
   } finally {
+    watch.stop();
     if (aiController===controller) { aiController=undefined; aiBusy=false; render(); }
   }
 }
@@ -95,6 +112,16 @@ async function navigate(block:number,anchorIndex:number) {
 }
 function render() {
   app.replaceChildren();
+  if (aiBusy || aiStatus) {
+    const progress=el('section'); progress.className='ai-progress'; progress.setAttribute('aria-label','Local AI status');
+    const phase=el('p',aiStatus); phase.id='ai-phase'; phase.setAttribute('role','status'); phase.setAttribute('aria-live','polite');
+    progress.append(phase);
+    if (aiBusy) {
+      const elapsed=el('p','0s elapsed'); elapsed.id='ai-elapsed'; elapsed.setAttribute('aria-hidden','true');
+      progress.append(elapsed,button('Cancel analysis',()=>{cancelAi(); aiStatus='Analysis cancelled.'; render();}));
+    }
+    app.append(progress);
+  }
   const actions=el('div'); actions.className='actions';
   actions.append(button('Read article',()=>void change('capture',{scope:'article'})),
     button('Read selection',()=>void change('capture',{scope:'selection'})));
@@ -129,8 +156,6 @@ function render() {
           ()=>aiMessage('Could not remove the model cache. Check Chrome extension storage.'));
       });
       remove.disabled=aiBusy; tools.append(remove);
-      if (aiBusy) tools.append(button('Cancel analysis',()=>{cancelAi(); aiStatus='Analysis cancelled.'; render();}));
-      const note=el('p',aiStatus); note.id='ai-status'; note.setAttribute('role','status'); tools.append(note);
       app.append(tools);
     }
     const modes=el('div'); modes.className='modes'; modes.setAttribute('aria-label','Reading mode'); modes.setAttribute('role','group');

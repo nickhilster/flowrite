@@ -62,9 +62,18 @@ test('unpacked extension reads, navigates, cleans up and handles dynamic pages',
     // Open the same extension panel document for UI assertions. Keep the source tab active.
     const panel=await ctx.newPage();
     await panel.addInitScript(()=>{
+      globalThis.__flowTestHang=false;
       globalThis.LanguageModel={
         availability:async()=> 'available',
-        create:async()=>({prompt:async()=>JSON.stringify({ids:[0],needsFullRead:false}),destroy(){}})
+        create:async(options)=>{
+          if (globalThis.__flowTestHang) {
+            const monitor=new EventTarget(); options.monitor(monitor);
+            const event=new Event('downloadprogress'); Object.defineProperty(event,'loaded',{value:.25});
+            monitor.dispatchEvent(event);
+            return new Promise(()=>{});
+          }
+          return {prompt:async()=>JSON.stringify({ids:[0],needsFullRead:false}),destroy(){}};
+        }
       };
     });
     await panel.goto('chrome-extension://'+id+'/panel.html');
@@ -84,6 +93,12 @@ test('unpacked extension reads, navigates, cleans up and handles dynamic pages',
     await panel.evaluate(()=>{document.documentElement.style.zoom='';});
     assert.ok((await panel.locator('.full').textContent()).includes(first.capture.text));
     await panel.getByText('Local AI',{exact:true}).click();
+    await panel.evaluate(()=>{globalThis.__flowTestHang=true;});
+    await panel.getByRole('button',{name:'Analyze with Chrome AI'}).click();
+    await panel.getByText('Preparing Chrome AI · 25%').waitFor();
+    await panel.getByRole('button',{name:'Cancel analysis'}).click();
+    await panel.getByText('Analysis cancelled.').waitFor();
+    await panel.evaluate(()=>{globalThis.__flowTestHang=false;});
     await panel.getByRole('button',{name:'Analyze with Chrome AI'}).click();
     await until(async()=>(await state())?.flow.engine==='chrome-ai','mock Chrome AI selection');
     await panel.getByRole('button',{name:'Flow Read'}).click();

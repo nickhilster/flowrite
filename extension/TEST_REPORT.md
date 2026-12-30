@@ -2,11 +2,17 @@
 
 ## Verification
 
-The local build passed TypeScript checking, 18 Node tests, the unpacked Chromium integration test, and the package audit. Reproduce with the commands in [README.md](README.md). Browser verification used Chrome for Testing 159 in headless mode with a temporary profile.
+The local build passed TypeScript checking, 20 Node tests, the unpacked Chromium integration test, and the package audit. Reproduce with the commands in [README.md](README.md). Browser verification used Chrome for Testing 159 in headless mode with a temporary profile.
 
 The browser test uses a simulated Chrome AI API for model selection and starts the bundled WebGPU worker under the extension CSP. The browser test invokes the real toolbar action through CDP, captures an article and an inline-formatted Unicode selection, switches modes with the keyboard, checks exact captured text, toggles highlights, navigates to a passage, clears the session, changes the source DOM, follows a link and checks restricted-page paste fallback. It checks a 360-pixel panel at 200% CSS zoom and emulates reduced motion. The panel document is opened in a tab for UI assertions. Native context-menu selection, actual side-panel visual layout, browser zoom and screen-reader interaction were not manually verified.
 
 An initial browser test failed because a panel opened as a tab was rejected by the worker's sender check. The check now accepts the extension's own origin and rejects web-page senders. A later test attempted to close the already-open paste disclosure. The test was corrected and the full browser run passed. A heading test initially used overlapping synthetic blocks; the fixture was corrected to use a valid heading and paragraph.
+
+## Download feedback regression
+
+The earlier UI disabled the provider buttons during initialization, placed progress inside the Local AI disclosure and did not handle a worker that failed to start. Chrome can also wait for a model download without emitting an immediate progress event. The panel now shows a prominent phase, elapsed time, an idle hint and cancellation. A five-minute no-progress watchdog releases a stalled attempt. WebGPU worker errors reject immediately.
+
+The browser test simulates a download reporting 25% and then hanging, cancels it and successfully retries with a simulated model. Unit tests cover cancellation and the idle watchdog. The reported user's exact provider and download state were unavailable, so this fixes the observable feedback and recovery gaps without establishing the original download's cause.
 
 ## Local AI evidence
 

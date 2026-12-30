@@ -23,6 +23,8 @@ export async function runChrome(prompt:string,signal:AbortSignal,progress:(text:
       progress(typeof loaded==='number'?'Preparing Chrome AI · '+Math.round(loaded*100)+'%':'Preparing Chrome AI…');
     });
   }});
+  if (signal.aborted) { session.destroy(); throw signal.reason; }
+  progress('Chrome AI is ready. Analyzing the passage…');
   let overflow=false;
   const onOverflow=()=>{overflow=true;};
   session.addEventListener?.('contextoverflow',onOverflow);

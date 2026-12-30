@@ -12,3 +12,6 @@ textarea {display:block; box-sizing:border-box; width:100%; margin:.5rem 0}
 details {margin-top:1.5rem} summary {cursor:pointer}
 .anchors {padding:0}
 .anchor {border-inline-start:3px solid #b18a30; padding-inline-start:.7rem; margin-block:1rem; overflow-wrap:anywhere}
+.ai-progress {border:1px solid currentColor; border-radius:.5rem; padding:.6rem .8rem; margin-block:.7rem}
+.ai-progress p {margin:.2rem 0; overflow-wrap:anywhere}
+#ai-elapsed {font-size:.9rem}
