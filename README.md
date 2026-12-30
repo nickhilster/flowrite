@@ -53,6 +53,13 @@ See the protocol's [complete operational guidance](FLOWRITE_PROTOCOL.md#18-compa
 
 Read **[Flowrite Protocol v0.2](FLOWRITE_PROTOCOL.md)** for the full guidance and examples. The [Strip Test pilot](evaluation/strip-test-pilot.md) records how the examples were checked.
 
+## Chrome extension proposal
+
+- [Extension specification](docs/chrome-extension-spec.md)
+- [Implementation plan](docs/chrome-extension-implementation-plan.md)
+
+The proposed first release adds a local, reversible Flow Read experience for supported web pages. The protocol remains the source of truth.
+
 ## Project status
 
 **v0.2 · Experimental.** The pilot checks what readers can infer from the highlighted path. Reading speed and overall comprehension would require a separate study.
