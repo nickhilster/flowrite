@@ -1,5 +1,6 @@
 import { failure, success, record, validId, validCapture, type Reply, type Scope, type Session } from '../shared/protocol';
 import { selectFlow } from '../engine/flow';
+import { modelFlow } from '../ai/contracts';
 import { plainBlocks } from '../shared/blocks';
 import { MAX_CAPTURE, type Capture } from '../shared/protocol';
 
@@ -93,7 +94,14 @@ chrome.runtime.onMessage.addListener((msg:unknown,sender,respond) => {
     }
     const session=await get(tabId);
     if (!session || !validId(msg.id) || session.capture.id!==msg.id) return failure('Capture expired. Refresh the page capture.');
-    if (session.stale && (msg.type==='navigate' || msg.type==='highlights')) return failure('The page changed. Refresh the capture.');
+    if (session.stale && (msg.type==='navigate' || msg.type==='highlights' || msg.type==='apply-ai')) return failure('The page changed. Refresh the capture.');
+    if (msg.type==='apply-ai' && (msg.provider==='chrome-ai' || msg.provider==='webgpu')) {
+      session.flow=modelFlow(session.capture,msg.result,msg.provider);
+      session.highlights=false;
+      try { await chrome.tabs.sendMessage(tabId,{target:'content',type:'clear-highlights',id:msg.id}); } catch { /* paste or unavailable */ }
+      await chrome.storage.session.set({[key(tabId)]:session});
+      return success(session);
+    }
     if (msg.type==='navigate' && Number.isSafeInteger(msg.block)) {
       const anchor=session.flow.anchors[msg.block as number];
       if (!anchor) return failure('Passage unavailable.');

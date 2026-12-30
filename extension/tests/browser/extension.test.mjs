@@ -61,8 +61,20 @@ test('unpacked extension reads, navigates, cleans up and handles dynamic pages',
     assert.equal(first.flow.fullReadOnly,false);
     // Open the same extension panel document for UI assertions. Keep the source tab active.
     const panel=await ctx.newPage();
+    await panel.addInitScript(()=>{
+      globalThis.LanguageModel={
+        availability:async()=> 'available',
+        create:async()=>({prompt:async()=>JSON.stringify({ids:[0],needsFullRead:false}),destroy(){}})
+      };
+    });
     await panel.goto('chrome-extension://'+id+'/panel.html');
     await page.bringToFront();
+    const workerBoot=await panel.evaluate(()=>new Promise(resolve=>{
+      const w=new Worker(chrome.runtime.getURL('model-worker.js'),{type:'module'});
+      const timer=setTimeout(()=>{w.terminate();resolve(true);},500);
+      w.onerror=()=>{clearTimeout(timer);w.terminate();resolve(false);};
+    }));
+    assert.equal(workerBoot,true,'bundled WebGPU worker starts under extension CSP');
     await panel.getByRole('button',{name:'Full Read'}).focus();
     await panel.keyboard.press('Enter');
     await panel.setViewportSize({width:360,height:800});
@@ -71,6 +83,9 @@ test('unpacked extension reads, navigates, cleans up and handles dynamic pages',
     assert.ok(await panel.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1),'panel reflows at 200% zoom');
     await panel.evaluate(()=>{document.documentElement.style.zoom='';});
     assert.ok((await panel.locator('.full').textContent()).includes(first.capture.text));
+    await panel.getByText('Local AI',{exact:true}).click();
+    await panel.getByRole('button',{name:'Analyze with Chrome AI'}).click();
+    await until(async()=>(await state())?.flow.engine==='chrome-ai','mock Chrome AI selection');
     await panel.getByRole('button',{name:'Flow Read'}).click();
     await panel.getByRole('checkbox',{name:'Highlight source on page'}).check();
     await until(async()=>await page.evaluate(()=>CSS.highlights.has('flowrite-reading-path')),'page highlight');

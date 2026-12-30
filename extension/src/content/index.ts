@@ -34,6 +34,11 @@ if (!isolated.__flowriteInstalled) {
       if (observer?.takeRecords().length) {
         stale(); respond(failure('The page changed. Refresh to read it again.')); return;
       }
+      if (msg.type==='clear-highlights') {
+        observer?.disconnect(); removeHighlights();
+        observer?.observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['hidden','style','class','aria-hidden','contenteditable']});
+        respond(success(null)); return;
+      }
       if (msg.type==='navigate' && validOffset(msg.start) && validOffset(msg.end)) {
         const range=rangeFor(map,msg.start,msg.end);
         if (!range) { stale(); respond(failure('The source changed. Refresh the capture.')); return; }

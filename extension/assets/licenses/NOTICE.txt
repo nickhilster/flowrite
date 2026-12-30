@@ -1,0 +1,12 @@
+Flowrite local AI integration
+
+WebLLM 0.2.84 is distributed under Apache License 2.0.
+The bundled Qwen WebGPU runtime library comes from MLC's
+binary-mlc-llm-libs repository at commit
+025bcaf3780fa8254f5e5efd3bfea0a5397248f4.
+Its SHA-256 is YRtYT9RK8niUFjlWA5Zaa8B08hJxiK9Zf03aAW+9qxk= (base64).
+
+The optional Qwen2.5-0.5B-Instruct MLC weights are downloaded separately
+from mlc-ai/Qwen2.5-0.5B-Instruct-q4f16_1-MLC at revision
+32ff081fe7e4dfe4ffb167b94c66fdf11e02b8ad.
+The base model is licensed Apache 2.0 by Qwen.

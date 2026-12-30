@@ -7,6 +7,9 @@ const risk = /\b(?:only|unless|except|excepting|however|but|although|even if|pro
 const conflict = /\b(?:ambiguous|conflict\w*|contradict\w*|unclear|either|depending|respectively|regardless|unless otherwise)\b/i;
 const relation = /\b(?:because|therefore|thus|consequently|means|causes?|results? in|leads? to|depends? on|rather than|in contrast|for example|as a result|is defined as|refers to|the reason|the result|the main|the key|in practice)\b/i;
 const dependent = /^(?:it|they|these|those|this|that|such|however|therefore|instead|otherwise|also|but|yet|because|although)\b/i;
+export function hasDecisionSignals(c:Capture):boolean {
+  return risk.test(c.text) || conflict.test(c.text);
+}
 function fallback(c:Capture,reason:string):FlowResult {
   return {captureId:c.id,anchors:[],warnings:[reason+' Read the full passage for its conditions and context.'],fullReadOnly:true};
 }

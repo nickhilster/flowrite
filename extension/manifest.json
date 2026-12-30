@@ -2,10 +2,31 @@
   "manifest_version": 3,
   "minimum_chrome_version": "116",
   "name": "Flowrite",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Read a local, reversible path through an article or selection.",
-  "permissions": ["activeTab", "scripting", "contextMenus", "sidePanel", "storage"],
-  "action": {"default_title": "Read with Flowrite"},
-  "background": {"service_worker": "background.js", "type": "module"},
-  "side_panel": {"default_path": "panel.html"}
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "contextMenus",
+    "sidePanel",
+    "storage"
+  ],
+  "action": {
+    "default_title": "Read with Flowrite"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "side_panel": {
+    "default_path": "panel.html"
+  },
+  "optional_host_permissions": [
+    "https://huggingface.co/*",
+    "https://*.cdn.hf.co/*",
+    "https://*.xethub.hf.co/*"
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' https://huggingface.co https://*.cdn.hf.co https://*.xethub.hf.co; worker-src 'self'"
+  }
 }

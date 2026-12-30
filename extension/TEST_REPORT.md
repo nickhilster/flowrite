@@ -2,15 +2,21 @@
 
 ## Verification
 
-The local build passed TypeScript checking, 15 Node tests, the unpacked Chromium integration test, and the package audit. Reproduce with the commands in [README.md](README.md). Browser verification used Chrome for Testing 159 in headless mode with a temporary profile.
+The local build passed TypeScript checking, 18 Node tests, the unpacked Chromium integration test, and the package audit. Reproduce with the commands in [README.md](README.md). Browser verification used Chrome for Testing 159 in headless mode with a temporary profile.
 
-The browser test invokes the real toolbar action through CDP, captures an article and an inline-formatted Unicode selection, switches modes with the keyboard, checks exact captured text, toggles highlights, navigates to a passage, clears the session, changes the source DOM, follows a link and checks restricted-page paste fallback. It checks a 360-pixel panel at 200% CSS zoom and emulates reduced motion. The panel document is opened in a tab for UI assertions. Native context-menu selection, actual side-panel visual layout, browser zoom and screen-reader interaction were not manually verified.
+The browser test uses a simulated Chrome AI API for model selection and starts the bundled WebGPU worker under the extension CSP. The browser test invokes the real toolbar action through CDP, captures an article and an inline-formatted Unicode selection, switches modes with the keyboard, checks exact captured text, toggles highlights, navigates to a passage, clears the session, changes the source DOM, follows a link and checks restricted-page paste fallback. It checks a 360-pixel panel at 200% CSS zoom and emulates reduced motion. The panel document is opened in a tab for UI assertions. Native context-menu selection, actual side-panel visual layout, browser zoom and screen-reader interaction were not manually verified.
 
 An initial browser test failed because a panel opened as a tab was rejected by the worker's sender check. The check now accepts the extension's own origin and rejects web-page senders. A later test attempted to close the already-open paste disclosure. The test was corrected and the full browser run passed. A heading test initially used overlapping synthetic blocks; the fixture was corrected to use a valid heading and paragraph.
 
+## Local AI evidence
+
+Unit tests cover exact sentence-ID mapping, malformed or reordered IDs, distributed decisions, dependent sentences, size limits and Chrome session cleanup. The browser test verifies the simulated Chrome AI result reaches the panel and remains navigable.
+
+On the test host, Chrome exposed the Prompt API with availability `unavailable`. The software WebGPU adapter lacked `shader-f16`. Real Chrome AI and Qwen inference were therefore not tested. Model download, GPU execution, output quality, permission prompts and cache removal require a compatible device. The bundled worker did start successfully. No claim of model quality is made.
+
 ## Fidelity proxy
 
-The answer keys in `tests/fixtures/cases.json` were written before running the engine. The following output comes from `npm run evaluate`. Missing phrases in fallback cases are expected because no path is shown. Full Read retains the complete capture.
+The following results cover the deterministic engine. The answer keys in `tests/fixtures/cases.json` were written before running the engine. The following output comes from `npm run evaluate`. Missing phrases in fallback cases are expected because no path is shown. Full Read retains the complete capture.
 
 | Case | Result | Path words / source words | Condition phrases absent |
 | --- | --- | ---: | --- |
@@ -39,10 +45,11 @@ The short explanation selects a causal relationship. The three extracted decisio
 
 ## Privacy and package review
 
-`npm run audit` builds and checks the six packaged files, declared permissions, absence of automatic content scripts and host permissions, and common network APIs and remote script references. The browser test records page requests and checks that they stay on the local fixture origin. Static checks and this test do not constitute a full security audit.
+`npm run audit` builds and checks the packaged files, declared permissions, the bundled WASM hash, restricted CSP and absence of the remote-code model catalog. WebLLM includes network APIs for model downloads. The browser test records page requests and checks that they stay on the local fixture origin. Static checks and this test do not constitute a full security audit.
 
 ## Known limitations
 
+- Actual on-device model quality and download behavior remain unverified on compatible hardware. WebGPU downloads require optional host access and approximately 290 MB of storage.
 - The local heuristic is intentionally conservative and often chooses Full Read. Implicit conditions and unusual wording can still escape pattern detection.
 - Article detection is approximate. Hidden content, complex layouts, shadow DOM, frames, PDFs and canvas editors may need selection or paste.
 - Any observed page mutation can invalidate a capture, including unrelated dynamic widgets. Refresh explicitly to remap.

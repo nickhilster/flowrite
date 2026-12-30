@@ -1,8 +1,51 @@
 import { worker, MAX_CAPTURE, type Session, type Reply } from '../shared/protocol';
+import { promptFor, type AiProvider } from '../ai/contracts';
+import { chromeModel, runChrome } from '../ai/chrome';
+import { requestModelPermission, runWebGpu, webGpuCapability, removeWebGpuCache } from '../ai/webgpu';
 const app=document.querySelector<HTMLDivElement>('#app')!;
 const status=document.querySelector<HTMLParagraphElement>('#status')!;
 let tabId:number|undefined, session:Session|undefined, mode:'flow'|'full'='flow';
 let request=0;
+let aiController:AbortController|undefined;
+let aiStatus='';
+let aiBusy=false;
+function cancelAi() {
+  aiController?.abort(); aiController=undefined; aiBusy=false; aiStatus='';
+}
+function aiMessage(text:string) {
+  aiStatus=text;
+  const target=document.getElementById('ai-status');
+  if (target) target.textContent=text;
+}
+async function analyze(provider:AiProvider) {
+  if (!session || tabId===undefined || aiBusy) return;
+  const captured=session.capture, currentTab=tabId;
+  let prompt:string;
+  try { prompt=promptFor(captured); } catch (e) { aiMessage((e as Error).message); return; }
+  if (provider==='webgpu' && prompt.length>6500) {
+    aiMessage('Select a smaller passage for the WebGPU model context window.'); return;
+  }
+  // Request optional host access directly from the click gesture.
+  const permission=provider==='webgpu'?requestModelPermission():Promise.resolve(true);
+  const controller=new AbortController();
+  aiController=controller; aiBusy=true; aiStatus='Preparing local AI…'; render();
+  try {
+    if (!await permission) throw new Error('Model download permission was declined.');
+    const result=provider==='chrome-ai'
+      ? await runChrome(prompt,controller.signal,aiMessage)
+      : await runWebGpu(prompt,controller.signal,aiMessage);
+    if (controller.signal.aborted || aiController!==controller) return;
+    const reply=await worker<Session>({type:'apply-ai',tabId:currentTab,id:captured.id,provider,result});
+    if (!reply.ok) throw new Error(reply.error);
+    if (controller.signal.aborted || tabId!==currentTab || session?.capture.id!==captured.id) return;
+    session=reply.value; mode=session.flow.fullReadOnly?'full':'flow';
+    aiStatus=session.flow.fullReadOnly?'Full Read retained for safety.':'Local AI path ready.';
+  } catch (e) {
+    if (!controller.signal.aborted) aiStatus='Local AI unavailable or failed. Existing reading path retained. '+(e instanceof Error?e.message:'');
+  } finally {
+    if (aiController===controller) { aiController=undefined; aiBusy=false; render(); }
+  }
+}
 function el<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string):HTMLElementTagNameMap[K] {
   const node=document.createElement(tag); if (text!==undefined) node.textContent=text; return node;
 }
@@ -21,13 +64,16 @@ async function load() {
   const seq=++request;
   const state=await call<{tabId:number;session?:Session;error?:string}>({type:'active'});
   if (seq!==request || !state) return;
-  if (tabId!==state.tabId || session?.capture.id!==state.session?.capture.id) mode=state.session?.flow.fullReadOnly?'full':'flow';
+  if (tabId!==state.tabId || session?.capture.id!==state.session?.capture.id || state.session?.stale) {
+    cancelAi(); mode=state.session?.flow.fullReadOnly?'full':'flow';
+  }
   tabId=state.tabId; session=state.session;
   render();
   if (state.error) announce(state.error);
 }
 async function change(type:string,extra:Record<string,unknown>={}) {
   if (tabId===undefined) return;
+  if (['clear','capture','paste'].includes(type)) cancelAi();
   const result=await call<Session|null>({type,tabId,id:session?.capture.id,...extra});
   if (result===undefined) return;
   if (type==='clear') { session=undefined; mode='flow'; }
@@ -59,6 +105,34 @@ function render() {
     announce(session.stale?'Page changed. Refresh the capture or read the saved text.':
       capture.scope==='paste'?'Reading pasted text.':`Reading ${capture.scope}.`);
     if (session.stale) app.append(button('Refresh capture',()=>void change('capture',{scope:capture.scope==='selection'?'selection':'article'})));
+    if (!session.stale) {
+      const tools=el('details'); tools.open=aiBusy || !!aiStatus;
+      tools.append(el('summary','Local AI'));
+      tools.append(el('p','Analysis runs on this device. Chrome or WebGPU may download a model with your permission.'));
+      const native=button('Analyze with Chrome AI',()=>void analyze('chrome-ai'));
+      native.disabled=true;
+      const api=chromeModel();
+      if (api) void api.availability().then(availability=>{
+        native.disabled=aiBusy || availability==='unavailable';
+        native.textContent=availability==='downloadable'?'Download and use Chrome AI':'Analyze with Chrome AI';
+      }).catch(()=>{});
+      tools.append(native);
+      const gpu=button('Download and use WebGPU model (~290 MB)',()=>void analyze('webgpu'));
+      gpu.disabled=true; tools.append(gpu);
+      void webGpuCapability().then(supported=>{
+        gpu.disabled=aiBusy || !supported;
+        if (!supported) gpu.textContent='WebGPU model unavailable on this device';
+      });
+      tools.append(el('p','WebGPU downloads Qwen from Hugging Face and requests access to its download hosts. No page text is sent.'));
+      const remove=button('Remove WebGPU model and access',()=>{
+        void removeWebGpuCache().then(()=>{aiMessage('WebGPU cache and access removed.');},
+          ()=>aiMessage('Could not remove the model cache. Check Chrome extension storage.'));
+      });
+      remove.disabled=aiBusy; tools.append(remove);
+      if (aiBusy) tools.append(button('Cancel analysis',()=>{cancelAi(); aiStatus='Analysis cancelled.'; render();}));
+      const note=el('p',aiStatus); note.id='ai-status'; note.setAttribute('role','status'); tools.append(note);
+      app.append(tools);
+    }
     const modes=el('div'); modes.className='modes'; modes.setAttribute('aria-label','Reading mode'); modes.setAttribute('role','group');
     for (const [key,label] of [['full','Full Read'],['flow','Flow Read']] as const) {
       const b=button(label,()=>{mode=key;render();document.getElementById('mode-'+key)?.focus();});
@@ -71,7 +145,7 @@ function render() {
       label.append(check,document.createTextNode(' Highlight source on page')); app.append(label);
     }
     if (mode==='flow') {
-      app.append(el('p','Local heuristic suggestions. Check the full passage before acting.'));
+      app.append(el('p',flow.engine?'Local AI suggestions. Check the full passage before acting.':'Local heuristic suggestions. Check the full passage before acting.'));
       for (const warning of flow.warnings) app.append(el('p',warning));
       if (flow.fullReadOnly) {
         app.append(button('Open Full Read',()=>{mode='full';render();}));
