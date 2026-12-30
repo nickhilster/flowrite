@@ -1,5 +1,7 @@
 import { failure, success, record, validId, validCapture, type Reply, type Scope, type Session } from '../shared/protocol';
 import { selectFlow } from '../engine/flow';
+import { plainBlocks } from '../shared/blocks';
+import { MAX_CAPTURE, type Capture } from '../shared/protocol';
 
 const key = (tabId:number) => 'flow:'+tabId;
 async function get(tabId:number):Promise<Session|undefined> {
@@ -14,6 +16,7 @@ async function content<T>(tabId:number, message:Record<string,unknown>):Promise<
   return await chrome.tabs.sendMessage(tabId,{target:'content',...message});
 }
 async function capture(tabId:number, scope:Scope) {
+  await chrome.storage.session.remove('error:'+tabId);
   await clear(tabId);
   const id=crypto.randomUUID();
   const reply=await content<unknown>(tabId,{type:'capture',id,tabId,scope});
@@ -50,6 +53,18 @@ chrome.tabs.onUpdated.addListener((tabId,change) => {
   }
 });
 chrome.runtime.onMessage.addListener((msg:unknown,sender,respond) => {
+  if (record(msg) && msg.target==='worker-stale' && sender.id===chrome.runtime.id && sender.tab?.id!==undefined) {
+    const tabId=sender.tab.id;
+    void (async()=>{
+      const session=await get(tabId);
+      if (session && session.capture.id===msg.id) {
+        session.stale=true; session.highlights=false;
+        await chrome.storage.session.set({[key(tabId)]:session});
+        await chrome.runtime.sendMessage({target:'panel',type:'changed'}).catch(()=>{});
+      }
+    })();
+    return;
+  }
   if (!record(msg) || msg.target!=='worker' || sender.id!==chrome.runtime.id || sender.tab) return;
   void (async () => {
     if (msg.type==='active') {
@@ -63,11 +78,21 @@ chrome.runtime.onMessage.addListener((msg:unknown,sender,respond) => {
       await chrome.storage.session.remove('error:'+tabId);
       return success(await capture(tabId,msg.scope as Scope));
     }
+    if (msg.type==='paste' && typeof msg.text==='string') {
+      if (!msg.text.trim() || msg.text.length>MAX_CAPTURE) return failure('Paste between 1 and 120,000 characters.');
+      await clear(tabId);
+      await chrome.storage.session.remove('error:'+tabId);
+      const capture:Capture={id:crypto.randomUUID(),tabId,sourceUrl:'',scope:'paste',text:msg.text,blocks:plainBlocks(msg.text)};
+      const session:Session={capture,flow:selectFlow(capture),highlights:false};
+      await chrome.storage.session.set({[key(tabId)]:session});
+      return success(session);
+    }
     if (msg.type==='clear') {
       await clear(tabId); await chrome.storage.session.remove('error:'+tabId); return success(null);
     }
     const session=await get(tabId);
     if (!session || !validId(msg.id) || session.capture.id!==msg.id) return failure('Capture expired. Refresh the page capture.');
+    if (session.stale && (msg.type==='navigate' || msg.type==='highlights')) return failure('The page changed. Refresh the capture.');
     if (msg.type==='navigate' && Number.isSafeInteger(msg.block)) {
       const block=session.capture.blocks[msg.block as number];
       if (!block) return failure('Passage unavailable.');

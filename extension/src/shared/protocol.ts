@@ -3,7 +3,7 @@ export type Block = {start:number; end:number; kind:'heading'|'paragraph'};
 export type Capture = {id:string; tabId:number; sourceUrl:string; scope:'selection'|'article'|'paste'; text:string; blocks:Block[]};
 export type Anchor = {start:number; end:number; text:string; kind:'claim'|'decision'|'condition'; block:number};
 export type FlowResult = {captureId:string; anchors:Anchor[]; warnings:string[]; fullReadOnly:boolean};
-export type Session = {capture:Capture; flow:FlowResult; highlights:boolean};
+export type Session = {capture:Capture; flow:FlowResult; highlights:boolean; stale?:boolean};
 export type Scope = 'auto'|'selection'|'article';
 export type Reply<T> = {ok:true; value:T}|{ok:false; error:string};
 export const success = <T>(value:T):Reply<T> => ({ok:true,value});
