@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "minimum_chrome_version": "116",
   "name": "Flowrite",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Read a local, reversible path through an article or selection.",
   "permissions": [
     "activeTab",

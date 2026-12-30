@@ -1,4 +1,5 @@
 import { AI_SCHEMA } from './contracts';
+import { abortable } from './task';
 // Flowrite returns JSON sentence IDs using English instructions.
 export const CHROME_LANGUAGE_OPTIONS={expectedOutputs:[{type:'text' as const,languages:['en']}]};
 type PromptOptions={responseConstraint:object;signal?:AbortSignal};
@@ -16,16 +17,40 @@ type LanguageModelApi={
 export function chromeModel():LanguageModelApi|undefined {
   return (globalThis as typeof globalThis & {LanguageModel?:LanguageModelApi}).LanguageModel;
 }
-export async function runChrome(prompt:string,signal:AbortSignal,progress:(text:string)=>void):Promise<unknown> {
+export async function runChrome(prompt:string,signal:AbortSignal,progress:(text:string)=>void,
+  startupTimeoutMs=0):Promise<unknown> {
   const api=chromeModel();
   if (!api) throw new Error('Chrome built-in AI is unavailable.');
   progress('Opening Chrome AI session…');
-  const session=await api.create({...CHROME_LANGUAGE_OPTIONS,signal,monitor(m) {
-    m.addEventListener('downloadprogress',e=>{
-      const loaded=(e as Event & {loaded?:number}).loaded;
-      progress(typeof loaded==='number'?'Preparing Chrome AI · '+Math.round(loaded*100)+'%':'Preparing Chrome AI…');
-    });
-  }});
+  const startup=new AbortController();
+  const forwardAbort=()=>startup.abort(signal.reason);
+  if (signal.aborted) forwardAbort();
+  else signal.addEventListener('abort',forwardAbort,{once:true});
+  // Only bound startup when Chrome had already reported the model available.
+  // A download event means the browser needs more time to prepare the model.
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  if (startupTimeoutMs>0) timer=setTimeout(()=>startup.abort(new DOMException(
+    'Chrome did not open an AI session in time. Retry or use Full Read.','TimeoutError')),startupTimeoutMs);
+  let session:ChromeSession;
+  try {
+    // Call create synchronously from the user's click, before any await.
+    const creation=api.create({...CHROME_LANGUAGE_OPTIONS,signal:startup.signal,monitor(m) {
+      m.addEventListener('downloadprogress',e=>{
+        if (timer!==undefined) { clearTimeout(timer); timer=undefined; }
+        const loaded=(e as Event & {loaded?:number}).loaded;
+        progress(typeof loaded==='number'?'Preparing Chrome AI · '+Math.round(loaded*100)+'%':'Preparing Chrome AI…');
+      });
+    }});
+    // Some browser versions can settle after cancellation. Release that session.
+    void creation.then(s=>{if (startup.signal.aborted) s.destroy();},()=>{});
+    session=await abortable(creation,startup.signal);
+  } finally {
+    if (timer!==undefined) clearTimeout(timer);
+    signal.removeEventListener('abort',forwardAbort);
+  }
+  let destroyed=false;
+  const destroy=()=>{ if (!destroyed) { destroyed=true; session.destroy(); } };
+  signal.addEventListener('abort',destroy,{once:true});
   let overflow=false;
   const onOverflow=()=>{overflow=true;};
   session.addEventListener?.('contextoverflow',onOverflow);
@@ -50,5 +75,9 @@ export async function runChrome(prompt:string,signal:AbortSignal,progress:(text:
     }
     if (overflow) throw new Error('Chrome AI exceeded its context window. Select a smaller passage.');
     return JSON.parse(result);
-  } finally { session.removeEventListener?.('contextoverflow',onOverflow); session.destroy(); }
+  } finally {
+    signal.removeEventListener('abort',destroy);
+    session.removeEventListener?.('contextoverflow',onOverflow);
+    destroy();
+  }
 }

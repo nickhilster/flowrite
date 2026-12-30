@@ -60,3 +60,17 @@ test('Chrome declares output language and streams without a separate context mea
     assert.equal(destroyed,true);
   } finally { delete global.LanguageModel; }
 });
+test('Chrome session creation starts synchronously and times out if ready model hangs',async()=>{
+  const global=globalThis as typeof globalThis & {LanguageModel?:unknown};
+  let started=false, aborted=false;
+  global.LanguageModel={create:async(options:{signal:AbortSignal})=>{
+    started=true; options.signal.addEventListener('abort',()=>{aborted=true;});
+    return new Promise(()=>{});
+  }};
+  try {
+    const pending=runChrome('source',new AbortController().signal,()=>{},30);
+    assert.equal(started,true,'create must run before yielding the click');
+    await assert.rejects(pending,{name:'TimeoutError'});
+    assert.equal(aborted,true);
+  } finally { delete global.LanguageModel; }
+});

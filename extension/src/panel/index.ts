@@ -19,7 +19,7 @@ function aiMessage(text:string) {
   if (target) target.textContent=text;
   else render();
 }
-async function analyze(provider:AiProvider) {
+async function analyze(provider:AiProvider,chromeReady=false) {
   if (!session || tabId===undefined || aiBusy) return;
   const captured=session.capture, currentTab=tabId;
   let prompt:string;
@@ -44,10 +44,15 @@ async function analyze(provider:AiProvider) {
     watch.touch(); aiMessage(message);
   };
   try {
-    if (!await abortable(permission,controller.signal)) throw new Error('Model download permission was declined.');
-    const work=provider==='chrome-ai'
-      ? runChrome(prompt,controller.signal,report)
-      : runWebGpu(prompt,controller.signal,report);
+    // Chrome's create() may require the click's user activation. Do not await
+    // even a resolved promise before invoking it.
+    let work:Promise<unknown>;
+    if (provider==='chrome-ai') {
+      work=runChrome(prompt,controller.signal,report,chromeReady?60000:0);
+    } else {
+      if (!await abortable(permission,controller.signal)) throw new Error('Model download permission was declined.');
+      work=runWebGpu(prompt,controller.signal,report);
+    }
     const result=await abortable(work,controller.signal);
     if (controller.signal.aborted || aiController!==controller) return;
     const reply=await worker<Session>({type:'apply-ai',tabId:currentTab,id:captured.id,provider,result});
@@ -136,10 +141,12 @@ function render() {
       const tools=el('details'); tools.open=aiBusy || !!aiStatus;
       tools.append(el('summary','Local AI'));
       tools.append(el('p','Analysis runs on this device. Chrome or WebGPU may download a model with your permission.'));
-      const native=button('Analyze with Chrome AI',()=>void analyze('chrome-ai'));
+      let chromeReady=false;
+      const native=button('Analyze with Chrome AI',()=>void analyze('chrome-ai',chromeReady));
       native.disabled=true;
       const api=chromeModel();
       if (api) void api.availability(CHROME_LANGUAGE_OPTIONS).then(availability=>{
+        chromeReady=availability==='available';
         native.disabled=aiBusy || availability==='unavailable';
         native.textContent=availability==='downloadable'?'Download and use Chrome AI':'Analyze with Chrome AI';
       }).catch(()=>{});

@@ -63,9 +63,21 @@ test('unpacked extension reads, navigates, cleans up and handles dynamic pages',
     const panel=await ctx.newPage();
     await panel.addInitScript(()=>{
       globalThis.__flowTestHang=false;
+      const add=EventTarget.prototype.addEventListener;
+      EventTarget.prototype.addEventListener=function(type,listener,options) {
+        if (type==='click' && this instanceof HTMLButtonElement && typeof listener==='function') {
+          return add.call(this,type,function(...args) {
+            globalThis.__flowClickStack=true;
+            try { return listener.apply(this,args); }
+            finally { globalThis.__flowClickStack=false; }
+          },options);
+        }
+        return add.call(this,type,listener,options);
+      };
       globalThis.LanguageModel={
         availability:async()=> 'available',
         create:async(options)=>{
+          if (!globalThis.__flowClickStack) throw new Error('Chrome AI lost click activation');
           if (globalThis.__flowTestHang) {
             const monitor=new EventTarget(); options.monitor(monitor);
             const event=new Event('downloadprogress'); Object.defineProperty(event,'loaded',{value:.25});

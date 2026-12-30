@@ -2,7 +2,7 @@
 
 ## Verification
 
-The local build passed TypeScript checking, 21 Node tests, the unpacked Chromium integration test, and the package audit. Reproduce with the commands in [README.md](README.md). Browser verification used Chrome for Testing 159 in headless mode with a temporary profile.
+The local build passed TypeScript checking, 22 Node tests, the unpacked Chromium integration test, and the package audit. Reproduce with the commands in [README.md](README.md). Browser verification used Chrome for Testing 159 in headless mode with a temporary profile.
 
 The browser test uses a simulated Chrome AI API for model selection and starts the bundled WebGPU worker under the extension CSP. The browser test invokes the real toolbar action through CDP, captures an article and an inline-formatted Unicode selection, switches modes with the keyboard, checks exact captured text, toggles highlights, navigates to a passage, clears the session, changes the source DOM, follows a link and checks restricted-page paste fallback. It checks a 360-pixel panel at 200% CSS zoom and emulates reduced motion. The panel document is opened in a tab for UI assertions. Native context-menu selection, actual side-panel visual layout, browser zoom and screen-reader interaction were not manually verified.
 
@@ -19,6 +19,12 @@ The browser test simulates a download reporting 25% and then hanging, cancels it
 A Chrome extension warning reported a missing output language. Availability checks and session creation now both declare English output. Chrome inference uses a streaming response when supported and reports session startup and received-character counts. The separate context measurement call was removed to avoid an additional potentially slow model operation. Context overflow still rejects the result.
 
 The warning does not establish the cause of the reported hang. Tests cover language options, streaming, cancellation and fallback using simulated APIs. Real Chrome inference remains unverified on this host.
+
+## Chrome session startup follow-up
+
+Chrome creation now runs synchronously in the click handler. If Chrome reports the model available, startup is limited to 60 seconds without a download event. A timeout reports the failure and releases any late session. Downloading models retain the longer inactivity watchdog.
+
+The browser test simulates a click-sensitive Chrome API. A unit test covers a never-resolving session. The Chrome browser tool could not inspect the extension side panel or the internal model-status page, so the user's live session state and actual root cause remain unverified.
 
 ## Local AI evidence
 
