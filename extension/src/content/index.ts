@@ -31,6 +31,9 @@ if (!isolated.__flowriteInstalled) {
       if (!map || !validId(msg.id) || msg.id!==map.capture.id || map.stale) {
         respond(failure('The page changed or the capture expired. Refresh to read it again.')); return;
       }
+      if (observer?.takeRecords().length) {
+        stale(); respond(failure('The page changed. Refresh to read it again.')); return;
+      }
       if (msg.type==='navigate' && validOffset(msg.start) && validOffset(msg.end)) {
         const range=rangeFor(map,msg.start,msg.end);
         if (!range) { stale(); respond(failure('The source changed. Refresh the capture.')); return; }

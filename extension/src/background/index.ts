@@ -12,7 +12,8 @@ async function clear(tabId:number) {
   try { await chrome.tabs.sendMessage(tabId,{target:'content',type:'clear'}); } catch { /* no script */ }
 }
 async function content<T>(tabId:number, message:Record<string,unknown>):Promise<Reply<T>> {
-  await chrome.scripting.executeScript({target:{tabId},files:['content.js']});
+  try { await chrome.scripting.executeScript({target:{tabId},files:['content.js']}); }
+  catch { throw new Error('Flowrite cannot read this page. Open a supported page or paste text in the panel.'); }
   return await chrome.tabs.sendMessage(tabId,{target:'content',...message});
 }
 async function capture(tabId:number, scope:Scope) {
@@ -65,7 +66,7 @@ chrome.runtime.onMessage.addListener((msg:unknown,sender,respond) => {
     })();
     return;
   }
-  if (!record(msg) || msg.target!=='worker' || sender.id!==chrome.runtime.id || sender.tab) return;
+  if (!record(msg) || msg.target!=='worker' || sender.id!==chrome.runtime.id || !sender.url?.startsWith(chrome.runtime.getURL(''))) return;
   void (async () => {
     if (msg.type==='active') {
       const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
@@ -94,9 +95,9 @@ chrome.runtime.onMessage.addListener((msg:unknown,sender,respond) => {
     if (!session || !validId(msg.id) || session.capture.id!==msg.id) return failure('Capture expired. Refresh the page capture.');
     if (session.stale && (msg.type==='navigate' || msg.type==='highlights')) return failure('The page changed. Refresh the capture.');
     if (msg.type==='navigate' && Number.isSafeInteger(msg.block)) {
-      const block=session.capture.blocks[msg.block as number];
-      if (!block) return failure('Passage unavailable.');
-      return await content(tabId,{type:'navigate',id:msg.id,start:block.start,end:block.end});
+      const anchor=session.flow.anchors[msg.block as number];
+      if (!anchor) return failure('Passage unavailable.');
+      return await content(tabId,{type:'navigate',id:msg.id,start:anchor.start,end:anchor.end});
     }
     if (msg.type==='highlights' && typeof msg.enabled==='boolean') {
       const reply=await content(tabId,{type:'highlight',id:msg.id,anchors:msg.enabled ? session.flow.anchors:[]});

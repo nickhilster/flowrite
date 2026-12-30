@@ -38,10 +38,10 @@ function fullAt(block:number) {
   mode='full'; render();
   document.getElementById('block-'+block)?.focus();
 }
-async function navigate(block:number) {
+async function navigate(block:number,anchorIndex:number) {
   if (!session || tabId===undefined) return;
   if (session.capture.scope==='paste' || session.stale) { fullAt(block); return; }
-  const result=await call<null>({type:'navigate',tabId,id:session.capture.id,block});
+  const result=await call<null>({type:'navigate',tabId,id:session.capture.id,block:anchorIndex});
   if (result===undefined) {
     announce('Page navigation unavailable. Showing the full passage in the panel.');
     fullAt(block);
@@ -84,7 +84,7 @@ function render() {
           }
           for (const a of flow.anchors.filter(a=>a.block===i)) {
             const item=el('div'); item.className='anchor';
-            item.append(el('p',a.text),button('Go to source',()=>void navigate(a.block)),
+            item.append(el('p',a.text),button('Go to source',()=>void navigate(a.block,flow.anchors.indexOf(a))),
               button('Full passage',()=>fullAt(a.block)));
             list.append(item);
           }
