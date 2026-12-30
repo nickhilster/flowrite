@@ -1,6 +1,6 @@
 import { worker, MAX_CAPTURE, type Session, type Reply } from '../shared/protocol';
 import { promptFor, type AiProvider } from '../ai/contracts';
-import { chromeModel, runChrome } from '../ai/chrome';
+import { chromeModel, runChrome, CHROME_LANGUAGE_OPTIONS } from '../ai/chrome';
 import { abortable, watchProgress } from '../ai/task';
 import { requestModelPermission, runWebGpu, webGpuCapability, removeWebGpuCache } from '../ai/webgpu';
 const app=document.querySelector<HTMLDivElement>('#app')!;
@@ -139,7 +139,7 @@ function render() {
       const native=button('Analyze with Chrome AI',()=>void analyze('chrome-ai'));
       native.disabled=true;
       const api=chromeModel();
-      if (api) void api.availability().then(availability=>{
+      if (api) void api.availability(CHROME_LANGUAGE_OPTIONS).then(availability=>{
         native.disabled=aiBusy || availability==='unavailable';
         native.textContent=availability==='downloadable'?'Download and use Chrome AI':'Analyze with Chrome AI';
       }).catch(()=>{});

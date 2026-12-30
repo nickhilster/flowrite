@@ -38,3 +38,25 @@ test('Chrome session is destroyed after invalid output and successful output',as
     assert.equal(destroyed,2);
   } finally { delete global.LanguageModel; }
 });
+test('Chrome declares output language and streams without a separate context measurement',async()=>{
+  const global=globalThis as typeof globalThis & {LanguageModel?:unknown};
+  let destroyed=false;
+  const phases:string[]=[];
+  global.LanguageModel={create:async(options:{expectedOutputs:unknown})=>{
+    assert.deepEqual(options.expectedOutputs,[{type:'text',languages:['en']}]);
+    return {
+      prompt:async()=>{throw new Error('Unexpected non-streaming call');},
+      measureContextUsage:async()=>{throw new Error('Unexpected preflight');},
+      promptStreaming:()=>new ReadableStream<string>({start(controller){
+        controller.enqueue('{"ids":'); controller.enqueue('[0],"needsFullRead":false}'); controller.close();
+      }}),
+      destroy:()=>{destroyed=true;}
+    };
+  }};
+  try {
+    const result=await runChrome('source',new AbortController().signal,s=>phases.push(s));
+    assert.deepEqual(result,{ids:[0],needsFullRead:false});
+    assert.ok(phases.some(p=>p.includes('response characters')));
+    assert.equal(destroyed,true);
+  } finally { delete global.LanguageModel; }
+});

@@ -72,7 +72,9 @@ test('unpacked extension reads, navigates, cleans up and handles dynamic pages',
             monitor.dispatchEvent(event);
             return new Promise(()=>{});
           }
-          return {prompt:async()=>JSON.stringify({ids:[0],needsFullRead:false}),destroy(){}};
+          return {promptStreaming:()=>new ReadableStream({start(c){
+            c.enqueue('{"ids":[0],'); c.enqueue('"needsFullRead":false}'); c.close();
+          }}),destroy(){}};
         }
       };
     });

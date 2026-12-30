@@ -2,7 +2,7 @@
 
 ## Verification
 
-The local build passed TypeScript checking, 20 Node tests, the unpacked Chromium integration test, and the package audit. Reproduce with the commands in [README.md](README.md). Browser verification used Chrome for Testing 159 in headless mode with a temporary profile.
+The local build passed TypeScript checking, 21 Node tests, the unpacked Chromium integration test, and the package audit. Reproduce with the commands in [README.md](README.md). Browser verification used Chrome for Testing 159 in headless mode with a temporary profile.
 
 The browser test uses a simulated Chrome AI API for model selection and starts the bundled WebGPU worker under the extension CSP. The browser test invokes the real toolbar action through CDP, captures an article and an inline-formatted Unicode selection, switches modes with the keyboard, checks exact captured text, toggles highlights, navigates to a passage, clears the session, changes the source DOM, follows a link and checks restricted-page paste fallback. It checks a 360-pixel panel at 200% CSS zoom and emulates reduced motion. The panel document is opened in a tab for UI assertions. Native context-menu selection, actual side-panel visual layout, browser zoom and screen-reader interaction were not manually verified.
 
@@ -13,6 +13,12 @@ An initial browser test failed because a panel opened as a tab was rejected by t
 The earlier UI disabled the provider buttons during initialization, placed progress inside the Local AI disclosure and did not handle a worker that failed to start. Chrome can also wait for a model download without emitting an immediate progress event. The panel now shows a prominent phase, elapsed time, an idle hint and cancellation. A five-minute no-progress watchdog releases a stalled attempt. WebGPU worker errors reject immediately.
 
 The browser test simulates a download reporting 25% and then hanging, cancels it and successfully retries with a simulated model. Unit tests cover cancellation and the idle watchdog. The reported user's exact provider and download state were unavailable, so this fixes the observable feedback and recovery gaps without establishing the original download's cause.
+
+## Chrome session warning and inference feedback
+
+A Chrome extension warning reported a missing output language. Availability checks and session creation now both declare English output. Chrome inference uses a streaming response when supported and reports session startup and received-character counts. The separate context measurement call was removed to avoid an additional potentially slow model operation. Context overflow still rejects the result.
+
+The warning does not establish the cause of the reported hang. Tests cover language options, streaming, cancellation and fallback using simulated APIs. Real Chrome inference remains unverified on this host.
 
 ## Local AI evidence
 
