@@ -58,7 +58,7 @@ Read **[Flowrite Protocol v0.2](FLOWRITE_PROTOCOL.md)** for the full guidance an
 - [Extension specification](docs/chrome-extension-spec.md)
 - [Implementation plan](docs/chrome-extension-implementation-plan.md)
 
-The proposed first release adds a local, reversible Flow Read experience for supported web pages. The protocol remains the source of truth.
+The [unpacked Chrome extension](extension/README.md) provides local, reversible Flow Read on supported pages. The [local test report](extension/TEST_REPORT.md) records verification and limitations. The protocol remains the source of truth.
 
 ## Project status
 

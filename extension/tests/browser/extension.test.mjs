@@ -63,7 +63,13 @@ test('unpacked extension reads, navigates, cleans up and handles dynamic pages',
     const panel=await ctx.newPage();
     await panel.goto('chrome-extension://'+id+'/panel.html');
     await page.bringToFront();
-    await panel.getByRole('button',{name:'Full Read'}).click();
+    await panel.getByRole('button',{name:'Full Read'}).focus();
+    await panel.keyboard.press('Enter');
+    await panel.setViewportSize({width:360,height:800});
+    await panel.emulateMedia({reducedMotion:'reduce'});
+    await panel.evaluate(()=>{document.documentElement.style.zoom='200%';});
+    assert.ok(await panel.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1),'panel reflows at 200% zoom');
+    await panel.evaluate(()=>{document.documentElement.style.zoom='';});
     assert.ok((await panel.locator('.full').textContent()).includes(first.capture.text));
     await panel.getByRole('button',{name:'Flow Read'}).click();
     await panel.getByRole('checkbox',{name:'Highlight source on page'}).check();
@@ -92,9 +98,21 @@ test('unpacked extension reads, navigates, cleans up and handles dynamic pages',
     await until(async()=>(await state())?.stale,'stale detection');
     await panel.getByRole('button',{name:'Full Read'}).click();
     assert.ok((await panel.locator('.full').textContent()).includes('because requests'));
+    await page.emulateMedia({reducedMotion:'reduce'});
     await page.getByRole('link',{name:'Next page'}).click();
     await until(async()=>!(await state()),'navigation cleanup');
     assert.equal(await page.evaluate(()=>CSS.highlights.has('flowrite-reading-path')),false);
+    await page.goto('chrome://settings/');
+    await invoke();
+    await until(async()=>await worker.evaluate(async()=>{
+      const all=await chrome.storage.session.get(null);
+      return Object.keys(all).some(k=>k.startsWith('error:'));
+    }),'restricted page fallback');
+    await panel.getByRole('textbox',{name:'Text to read'}).fill('Do not send the draft unless the editor approves it.');
+    await panel.getByRole('button',{name:'Read pasted text'}).click();
+    const pasted=await until(state,'paste fallback');
+    assert.equal(pasted.capture.scope,'paste');
+    assert.equal(pasted.capture.text,'Do not send the draft unless the editor approves it.');
     assert.deepEqual(requests.filter(u=>!u.startsWith(base+'/')),[]);
   } finally {
     await ctx?.close(); await rm(profile,{recursive:true,force:true});

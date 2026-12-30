@@ -8,7 +8,9 @@
     "typecheck": "tsc --noEmit",
     "test": "node scripts/unit.mjs",
     "test:browser": "npm run build && node --test tests/browser/*.test.mjs",
-    "check": "npm run typecheck && npm test && npm run build"
+    "check": "npm run typecheck && npm test && npm run build",
+    "evaluate": "node scripts/evaluate.mjs",
+    "audit": "npm run build && node scripts/audit.mjs"
   },
   "devDependencies": {
     "@types/chrome": "^0.3.10",

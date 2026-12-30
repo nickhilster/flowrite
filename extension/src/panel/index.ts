@@ -21,7 +21,7 @@ async function load() {
   const seq=++request;
   const state=await call<{tabId:number;session?:Session;error?:string}>({type:'active'});
   if (seq!==request || !state) return;
-  if (tabId!==state.tabId || session?.capture.id!==state.session?.capture.id) mode='flow';
+  if (tabId!==state.tabId || session?.capture.id!==state.session?.capture.id) mode=state.session?.flow.fullReadOnly?'full':'flow';
   tabId=state.tabId; session=state.session;
   render();
   if (state.error) announce(state.error);
@@ -31,7 +31,7 @@ async function change(type:string,extra:Record<string,unknown>={}) {
   const result=await call<Session|null>({type,tabId,id:session?.capture.id,...extra});
   if (result===undefined) return;
   if (type==='clear') { session=undefined; mode='flow'; }
-  else if (result) { session=result; if (type==='capture' || type==='paste') mode='flow'; }
+  else if (result) { session=result; if (type==='capture' || type==='paste') mode=result.flow.fullReadOnly?'full':'flow'; }
   render();
 }
 function fullAt(block:number) {
@@ -92,6 +92,7 @@ function render() {
         app.append(list);
       }
     } else {
+      if (flow.fullReadOnly) for (const warning of flow.warnings) app.append(el('p',warning));
       const article=el('section'); article.className='full'; article.setAttribute('aria-label','Full captured text');
       let pos=0;
       capture.blocks.forEach((b,i)=>{

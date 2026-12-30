@@ -39,3 +39,10 @@ test('simple relationships produce exact local anchors',()=>{
   assert.equal(r.fullReadOnly,false);
   assert.ok(validAnchors(c,r.anchors));
 });
+test('qualifications in headings and implicit action warnings require full context',()=>{
+  const heading=capture('Do not approve requests\n\nThe queue grows because requests arrive faster than workers process them.');
+  heading.blocks[0].kind='heading';
+  assert.equal(selectFlow(heading).fullReadOnly,true);
+  const distributed=capture('The queue grows because requests arrive faster than workers process them.\n\nHold customer messages pending review.');
+  assert.equal(selectFlow(distributed).fullReadOnly,true);
+});
