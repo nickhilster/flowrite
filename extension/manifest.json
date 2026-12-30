@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Flowrite",
+  "version": "0.1.0",
+  "description": "Read a local, reversible path through an article or selection.",
+  "permissions": ["activeTab", "scripting", "contextMenus", "sidePanel", "storage"],
+  "action": {"default_title": "Read with Flowrite"},
+  "background": {"service_worker": "background.js", "type": "module"},
+  "side_panel": {"default_path": "panel.html"}
+}
